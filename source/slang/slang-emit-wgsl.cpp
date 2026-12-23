@@ -1661,6 +1661,32 @@ bool WGSLSourceEmitter::tryEmitInstExprImpl(IRInst* inst, const EmitOpInfo& inOu
         }
         break;
 
+    case kIROp_Less:
+    case kIROp_Leq:
+    case kIROp_Greater:
+    case kIROp_Geq:
+        {
+            // WGSL discovers template lists before parsing: an identifier followed by
+            // `<` opens a candidate that a later `>` at the same bracket depth closes,
+            // even across the commas of a call's argument list
+            // (https://www.w3.org/TR/WGSL/#template-lists-sec). We never emit a bare
+            // relational comparison, so the `<` always sits inside its own nesting
+            // level, whose closing `)` cancels the candidate before a later `>` can
+            // pair with it. Equality comparisons are exempt: `==` can neither open
+            // nor close a template list.
+            const auto info = getInfo(getEmitOpForOp(inst->getOp()));
+
+            m_writer->emit("(");
+            emitOperand(inst->getOperand(0), leftSide(getInfo(EmitOp::General), info));
+            m_writer->emit(" ");
+            m_writer->emit(info.op);
+            m_writer->emit(" ");
+            emitOperand(inst->getOperand(1), rightSide(getInfo(EmitOp::General), info));
+            m_writer->emit(")");
+            return true;
+        }
+        break;
+
     case kIROp_ByteAddressBufferLoad:
         {
             // Indices in Slang code count bytes, but in WASM they count u32's since
